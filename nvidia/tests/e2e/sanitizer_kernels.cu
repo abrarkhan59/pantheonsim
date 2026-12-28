@@ -315,5 +315,9 @@ int main(int argc, char** argv) {
     std::printf("unknown case %s\n", c);
     return 2;
   }
+  // A case that ran clean frees what it allocated; after a fault the context is dead and these do nothing.
+  cudaFree(buf);
+  cudaFree(out);
+  cudaFree(in);
   return 0;
 }

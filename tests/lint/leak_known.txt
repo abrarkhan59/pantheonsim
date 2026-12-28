@@ -6,7 +6,6 @@
 e2e_alloca_stack device_allocs=1,device_bytes=256  # the program does not free it before it exits
 e2e_async_host_copies device_allocs=1,device_bytes=4  # the program does not free it before it exits
 e2e_async_host_events_driver device_allocs=1,device_bytes=4,pinned_allocs=1  # the program does not free it before it exits
-e2e_async_launch_events device_allocs=1,device_bytes=4  # the program does not free it before it exits
 e2e_atomic_cas device_allocs=4,device_bytes=28  # the program does not free it before it exits
 e2e_atomic_subnormal device_allocs=4,device_bytes=960  # found by the sweep after #714 and #720; the program does not free it before it exits
 e2e_atomics_threads device_allocs=14,device_bytes=1574384  # the program does not free it before it exits
