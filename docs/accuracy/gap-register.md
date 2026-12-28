@@ -537,8 +537,8 @@ with what `nvidia/src` defines):
   interop family; `cudaMemcpyBatchAsync`; `cudaOccupancyAvailableDynamicSMemPerBlock` (the semantics for
   infeasible requests are unclear); `cudaDeviceGetTexture1DLinearMaxWidth`; `cudaSetValidDevices`.
 - **Cluster occupancy** is answered where the profile has GPC and TPC counts from NVIDIA (derived spread of the SMs over the GPCs, said once on stderr); parts without them are refused by name. Nothing is checked against a card with clusters. See nvidia/docs/clusters.md.
-- **NVML setters**: persistence mode, compute mode, power limit, clock locks, fan control, MIG/GPU-instance
-  and vGPU management, GPM and units are absent, and `nvidia-smi` has no `-pm`, `-pl` or `-c`. Deliberately
+- **NVML setters**: persistence mode, compute mode, power limit, clock locks, fan control and
+  vGPU management, GPM and units are absent (MIG is there for the A100 and the H100 SXM: nvidia/docs/mig.md), and `nvidia-smi` has no `-pm`, `-pl` or `-c`. Deliberately
   not done: an in-process-only setter would make `nvidia-smi -pm 1` look successful while the next process
   shows no change, so persistence across processes needs a design decision first.
 - **PTX**: `multimem` (needs the multicast fabric, which the driver refuses), `sured`, and the `txq` queries other than width, height and depth (a kernel using one for a texture object does not launch on an RTX 3060).

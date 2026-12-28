@@ -293,6 +293,7 @@ add_library(vgpu STATIC
   src/core/profiling.cpp
   src/core/faults.cpp
   src/core/ras.cpp
+  src/core/mig.cpp
   src/ptx/ast.cpp
   src/ptx/lexer.cpp
   src/ptx/parser.cpp
@@ -3061,6 +3062,10 @@ set_tests_properties(test_matrix_exit PROPERTIES DEPENDS vgpu_cli
   ENVIRONMENT "VGPU_BUILD_DIR=${CMAKE_BINARY_DIR}" TIMEOUT 300)
 add_test(NAME check_exit COMMAND ${CMAKE_SOURCE_DIR}/nvidia/tests/e2e/run_check.sh)
 set_tests_properties(check_exit PROPERTIES DEPENDS vgpu_cli
+  ENVIRONMENT "VGPU_BUILD_DIR=${CMAKE_BINARY_DIR}" TIMEOUT 300)
+# MIG: the nvidia-smi and NVML forms, and CUDA on a MIG device.
+add_test(NAME mig COMMAND ${CMAKE_SOURCE_DIR}/nvidia/tests/e2e/run_mig.sh)
+set_tests_properties(mig PROPERTIES DEPENDS vgpu_cli
   ENVIRONMENT "VGPU_BUILD_DIR=${CMAKE_BINARY_DIR}" TIMEOUT 300)
 add_test(NAME nvml_api COMMAND ${CMAKE_SOURCE_DIR}/nvidia/tests/e2e/run_nvml_api.sh)
 set_tests_properties(nvml_api PROPERTIES ENVIRONMENT "VGPU_BUILD_DIR=${CMAKE_BINARY_DIR}" TIMEOUT 120)

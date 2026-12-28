@@ -1342,7 +1342,8 @@ void Runtime::publish_identity(const DeviceProfile& p, int ordinal) {
 }
 
 
-Runtime::Runtime(const DeviceProfile& profile, int device_count, std::vector<int> physical, int machine) {
+Runtime::Runtime(const DeviceProfile& profile, int device_count, std::vector<int> physical, int machine,
+                 const DeviceProfile* shown) {
   if (device_count < 1) throw Error::make(Err::InvalidValue, "device_count must be >= 1");
   // Every device needs an address window of its own (memory.hpp).
   static_assert(telemetry::kMaxDevices <= vgpu::kDeviceVaWindows);
@@ -1358,7 +1359,7 @@ Runtime::Runtime(const DeviceProfile& profile, int device_count, std::vector<int
   telemetry_.set_device_count(static_cast<uint32_t>(machine));
   for (int i = 0; i < machine; ++i) publish_identity(profile, i);
   for (int i = 0; i < device_count; ++i)
-    devices_.push_back(std::make_unique<Device>(profile, i, telemetry_.active() ? &telemetry_ : nullptr,
+    devices_.push_back(std::make_unique<Device>(shown ? *shown : profile, i, telemetry_.active() ? &telemetry_ : nullptr,
                                                 physical[static_cast<size_t>(i)]));
   for (auto& d : devices_) d->set_device_count(device_count);
 }
