@@ -269,6 +269,8 @@ health-surface refusals, which are far more numerous than the ones named here.
    means producing exact values for slots with no specification, obtainable
    only from NVIDIA's internal headers or by disassembling their runtime.
    Neither is available to a clean-room project, so this stays where it is.
+   The slot is now identified: table `d4082055`, slot 1, a challenge with a
+   16-byte answer ([dark-api.md](../../nvidia/docs/dark-api.md)).
    Now has two more consumers. Nsight Systems collects through its own bundled
    CUPTI, loaded by absolute path from its install directory. Presenting the
    shim's libcupti at that path (a private mount) loads, and exposes an
