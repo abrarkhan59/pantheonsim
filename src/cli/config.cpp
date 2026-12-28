@@ -139,7 +139,7 @@ std::vector<Key> build_keys() {
                       "Refuse undefined behaviour (integer division by zero, storing an unwritten register)."));
   t.back().switch_flag = true;
   t.push_back(enumerated("race", "VGPU_RACE", {{"off", ""}, {"on", "1"}, {"all", "2"}}, "off", "off",
-                         "Report unordered shared-memory access between warps; all also reports stores that change nothing."));
+                         "Report unordered shared-memory access between warps, and global-memory access between blocks; all also reports stores that change nothing."));
   t.back().switch_flag = true;
   t.push_back(boolean("counters", "VGPU_COUNTERS", "1", "", "false", "false",
                       "Print exact per-launch performance counters."));

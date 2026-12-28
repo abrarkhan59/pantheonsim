@@ -133,7 +133,7 @@ story of each one.
 | Key | Accepts | Sets | Default | What it does |
 | --- | --- | --- | --- | --- |
 | `strict` | `true` or `false` | `VGPU_STRICT` | `false` | Refuse undefined behaviour: integer division by zero, storing a register nothing has written. |
-| `race` | `off`, `on` or `all` | `VGPU_RACE` | `off` | Report unordered shared-memory access between warps. `all` also reports stores that change nothing. |
+| `race` | `off`, `on` or `all` | `VGPU_RACE` | `off` | Report unordered shared-memory access between warps, and global-memory access between blocks. `all` also reports stores that change nothing. |
 | `counters` | `true` or `false` | `VGPU_COUNTERS` | `false` | Print exact per-launch performance counters. |
 | `quiet` | `true` or `false` | `VGPU_QUIET` | `false` | Silence every simulator message on stderr, errors included. |
 | `trace` | `true` or `false` | `VGPU_TRACE` | `false` | Log every runtime and driver entry point. |
