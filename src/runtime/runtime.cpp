@@ -1303,6 +1303,8 @@ void Device::run_kernel(const ptx::EntryFn& fn, const exec::LaunchConfig& in_cfg
       }
     }
   }
+  if (fn.sass && cfg.env->weak_memory && cfg.env->weak_memory[0] == '1')
+    throw Error::make(Err::LaunchConfig, "VGPU_WEAK_MEMORY is modelled by the PTX engine only; set VGPU_SASS=0 (kernel '", fn.name, "')");
   if (fn.sass) {
     // SASS: the executor for machine code (nvidia/docs/sass.md), after the
     // launch checks both engines make. __cluster_dims__ applies whether or

@@ -1072,6 +1072,7 @@ struct OpNotPred { Reg dst; Reg src; bool src_neg = false; };
 struct OpAtom {
   AtomOp op = AtomOp::Add; Space space = Space::Generic; Type ty; Reg dst; Addr addr; Operand b; Operand c;
   bool discards_result = false; bool packed_half = false;
+  bool release = false;   // .release or .acq_rel: earlier writes are ordered before it (VGPU_WEAK_MEMORY)
   // .b128 (sm_90, exch and cas only): each 128-bit operand is a .b128
   // register's two 64-bit halves -- dst/b/c the low ones, these the high.
   bool b128 = false;

@@ -1128,6 +1128,7 @@ test_unsupported_memo	yes	yes	yes	yes	2	2	no	yes			unit	0.17	7.63	2.27	0.2		asan
 test_video_simd	yes	no	yes	yes	3	3	no	no			unit	0.2	1.54	1.8	0.2		asan,build+unit,ml,tsan			1 file(s) read, none starts a thread	
 test_warp_stride_access	yes	no	yes	yes	2	3	no	no			unit	1.17	3.92	4.19	2.07		asan,build+unit,ml,tsan			1 file(s) read, none starts a thread	
 test_warp_width	yes	no	yes	yes	1	3	no	no			unit	0.01	0.39	0.07	0.01		asan,build+unit,ml,tsan			1 file(s) read, none starts a thread	
+test_weak_memory	yes	no	yes	yes	1	3	no	no			unit	0.1	1.0	0.6	0.1		asan,build+unit,ml,tsan			1 file(s) read, none starts a thread	
 test_wg_collective	yes	no	yes	yes	2	2	no	no			unit	0.15	8.01	1.96	0.16		asan,build+unit,ml,tsan			1 file(s) read, none starts a thread	
 test_wgmma_fast	yes	no	yes	yes	2	2	no	no			unit	0.77	9.71	3.92	0.9		asan,build+unit,ml,tsan			1 file(s) read, none starts a thread	
 test_wgmma_fast_simd_avx2	yes	no	yes	yes	2	3	no	no			unit	0.77	9.76	3.89	0.92		asan,build+unit,ml,tsan			1 file(s) read, none starts a thread	

@@ -298,6 +298,8 @@ variable is unset by default.
 | `VGPU_SASS_LOG` | `1` says when a fatbin falls back from SASS to PTX. | off |
 | `VGPU_SCHEDULER` | Warp scheduling order: `deterministic`, `random` or `adversarial`. Random and adversarial orders find bugs that depend on which warp runs first, and they run blocks one at a time so an order can be replayed. **PTX engine only:** kernels that run from SASS (the default whenever the binary carries it) use one fixed warp order, so set `VGPU_SASS=0` to use this. | deterministic |
 | `VGPU_SCHEDULER_SEED` | Seed for `random` and `adversarial`; the same seed replays the same execution. | `0` |
+| `VGPU_WEAK_MEMORY` | `1` lets other threads see plain global stores late and out of order, to find missing fences (PTX engine; [config.md](config.md#weak-memory-ordering)). | off |
+| `VGPU_WEAK_MEMORY_SEED` | Seed for `VGPU_WEAK_MEMORY`; the same seed replays the same execution. | `0` |
 | `VGPU_PTX_CONTRACT` | `0` runs multiply and add as written, rounding each, instead of fusing them. | fused |
 | `VGPU_FASTPATH` | `0` sends every instruction down the interpreter's general path, for ruling out its fast paths when a result looks wrong (they are tested to give the same bits). | on |
 | `VGPU_LOOKUP_CACHE` | `0` makes every kernel memory access look its address up in the allocation table, for ruling out the per-thread memory of recent lookups when an access looks wrong (tested to give the same values and errors) | unset (on) |

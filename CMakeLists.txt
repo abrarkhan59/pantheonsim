@@ -1544,6 +1544,7 @@ vgpu_unit_test(test_leak_check)
 # Device memory is madvised for huge pages, and making a device fixes glibc's heap thresholds (#551).
 vgpu_unit_test(test_host_heap)
 vgpu_unit_test(test_sched)
+vgpu_unit_test(test_weak_memory)
 # The SASS executor's atomics (vgpu/exec/sass_atomics.hpp), and its lane-state helpers and shuffle shapes (vgpu/exec/sass_lanes.hpp,
 # src/sass/tier.hpp), against the lane-by-lane code they replaced.
 vgpu_unit_test(test_sass_atomics)

@@ -76,6 +76,7 @@ asm(".pushsection .text,\"ax\",@progbits\n.p2align 12\n.skip 2816\n.popsection")
 #include "vgpu/exec/worker_pool.hpp"
 #include "vgpu/exec/launch.hpp"
 #include "vgpu/exec/launch_env.hpp"
+#include "vgpu/exec/weak_memory.hpp"
 #include "vgpu/exec/lockstep.hpp"
 #include "vgpu/ptx/regalloc.hpp"
 #include "vgpu/simd/simd.hpp"
@@ -2936,6 +2937,11 @@ class Interpreter {
   void set_grid_id(uint64_t v) { grid_id_ = v; }
   // A trial of VGPU_PTX_EXACT (launch_grid): each block says which it is to the memory's shadow before it runs.
   void set_spec_trial(bool v) { spec_trial_ = v; }
+  // VGPU_WEAK_MEMORY (vgpu/exec/weak_memory.hpp). Only the handlers in step() know the buffer, so the fast paths are off.
+  void set_weak_memory(WeakMemory* weak) {
+    weak_ = weak;
+    if (weak) fast_enabled_ = false;
+  }
 
   void run_grid() {
     const uint64_t total = uint64_t{cfg_.grid[0]} * cfg_.grid[1] * cfg_.grid[2];
@@ -3166,6 +3172,7 @@ class Interpreter {
 
  private:
   DeviceLaunches* dl_ = nullptr;
+  WeakMemory* weak_ = nullptr;
 
   // The units (clusters, or blocks when there are none) of the range this
   // interpreter is running that have not started yet: [clc_next_, clc_last_).
@@ -3524,6 +3531,7 @@ class Interpreter {
       }
       return true;
     }
+    if (weak_) [[unlikely]] weak_->tick();
     const size_t picked = sched.pick(runnable);
     cur_warp_ = static_cast<uint32_t>(picked);
     // Two things can bound the turn: the scheduler, which preempts to
@@ -5805,8 +5813,41 @@ class Interpreter {
     r[lane] = mem_.alu_result(r[lane], bits);
   }
 
+  // VGPU_WEAK_MEMORY: who a buffered store belongs to (the warp running, of its block).
+  uint64_t weak_writer(const BlockCtx& ctx) const {
+    const uint64_t block = ctx.ctaid[0] + uint64_t{ctx.nctaid[0]} * (ctx.ctaid[1] + uint64_t{ctx.nctaid[1]} * ctx.ctaid[2]);
+    return block << 16 | cur_warp_;
+  }
+
+  // What an instruction does to the warp's buffered stores before it runs. Arithmetic, branches and plain loads, stores
+  // and atomics leave them (loads and atomics land what they overlap, in load_routed and exec_atom); anything else, a
+  // fence, barrier, release or call among them, lands them all.
+  void weak_sync(const BlockCtx& ctx, const Instr& ins) {
+    if (const auto* st = std::get_if<OpSt>(&ins.op)) {
+      if (st->release) weak_->flush_writer(weak_writer(ctx));
+      return;
+    }
+    if (const auto* at = std::get_if<OpAtom>(&ins.op)) {
+      if (at->release || at->vec > 1 || at->b128) weak_->flush_writer(weak_writer(ctx));
+      return;
+    }
+    if (std::holds_alternative<OpCall>(ins.op)) {   // free() among them: nothing may land after it
+      weak_->flush_all();
+      return;
+    }
+    switch (classify(ins)) {
+      case InstClass::Fp16: case InstClass::Fp32: case InstClass::Fp64: case InstClass::Integer: case InstClass::BitConvert: return;
+      default: break;
+    }
+    if (std::holds_alternative<OpLd>(ins.op) || std::holds_alternative<OpBra>(ins.op) || std::holds_alternative<OpBrx>(ins.op) ||
+        std::holds_alternative<OpRet>(ins.op) || std::holds_alternative<OpMov>(ins.op) || std::holds_alternative<OpSetp>(ins.op))
+      return;
+    weak_->flush_writer(weak_writer(ctx));
+  }
+
   uint64_t load_routed(Warp& w, const BlockCtx& ctx, const Instr& ins, uint32_t lane, uint64_t addr,
                        uint32_t size) {
+    if (weak_ && !is_shared(addr) && !is_local(addr)) [[unlikely]] weak_->flush_overlap(weak_writer(ctx), addr, size);
     if (is_shared(addr)) {
       // The block's own shared memory, in bounds: nearly every access. It does
       // what the general case below does for it, minus building a SharedRef.
@@ -5892,6 +5933,19 @@ class Interpreter {
       ctx_fail(ins, static_cast<int>(lane), Err::InvalidValue,
                "a store through a generic pointer to a kernel parameter; parameters are read-only");
     if (global_races_) [[unlikely]] race_global(ctx, ins, addr, size, true, value);
+    if (weak_) [[unlikely]] {
+      const auto* st = std::get_if<OpSt>(&ins.op);
+      if (st && !st->release) {
+        // A bad address is reported here, at its instruction, not when the store would land.
+        try {
+          (void)mem_.load_scalar(addr, size);
+          weak_->put(weak_writer(ctx), addr, size, value);
+          return;
+        } catch (const Error&) {   // the store below says what is wrong with it
+        }
+      }
+      weak_->flush_overlap(weak_writer(ctx), addr, size);   // (a release, or an atomic's write: after the older ones it covers)
+    }
     try {
       mem_.store_scalar(addr, size, value);
     } catch (const Error& e) {
@@ -5935,6 +5989,7 @@ class Interpreter {
       if (ins.pred_negated) p = ~p;
       m &= p;
     }
+    if (weak_) [[unlikely]] weak_sync(ctx, ins);
 
     if (const auto* op = std::get_if<OpBra>(&ins.op)) {
       exec_bra(w, idx, *op, m);
@@ -13535,7 +13590,7 @@ class Interpreter {
     // would do: ordinary device memory, every access aligned, no fault armed
     // (MemoryManager::load_batch). Otherwise the lane loop below, which meets
     // any error at the lane it belongs to.
-    if ((op.space == Space::Global || op.space == Space::Generic) && n <= 4 && !(op.ordered && n > 1) && !global_races_) {
+    if ((op.space == Space::Global || op.space == Space::Generic) && n <= 4 && !(op.ordered && n > 1) && !global_races_ && !weak_) {
       // A whole warp of one value each: `at` already holds the addresses, in lane order, that the loop below would build, so
       // they go to memory as they are and the values come back into the register's row without a copy (a warp whose lanes
       // all name one address, the broadcast of a loop-invariant element, is one load: MemoryManager::load_broadcast).
@@ -13763,7 +13818,7 @@ class Interpreter {
     // As in exec_ld: the warp's stores in one call (MemoryManager::store_batch),
     // in lane order and element order, when they are all ordinary aligned device
     // memory with no fault armed; the lane loop below otherwise.
-    if ((op.space == Space::Global || op.space == Space::Generic) && n <= 4 && !(op.ordered && n > 1) && !global_races_) {
+    if ((op.space == Space::Global || op.space == Space::Generic) && n <= 4 && !(op.ordered && n > 1) && !global_races_ && !weak_) {
       // A whole warp of one value each, as in exec_ld: `at` goes to memory as it is, and a warp on a constant stride (a
       // column of a row-major array) is stored a chunk at a time (MemoryManager::store_strided); a store that either
       // declines has stored nothing.
@@ -15159,6 +15214,7 @@ class Interpreter {
       if (m & (Mask{1} << lane)) {
         uint64_t addr = sbase + base[lane] + static_cast<uint64_t>(op.addr.offset);
         auto compute = [&](const uint64_t old) -> uint64_t { return compute_lane(lane, old); };
+        if (weak_ && !is_shared(addr) && !is_local(addr)) [[unlikely]] weak_->flush_overlap(weak_writer(ctx), addr, size);
         if (lock_free || sub_free) {   // (as the batch above: one word's swap, declining wherever the locked form could differ)
           uint64_t found = 0;
           bool in_compute = false;
@@ -17943,6 +17999,13 @@ LaunchStats launch_grid(const EntryFn& fn, const LaunchConfig& cfg,
   }
   // A non-deterministic order is only useful if it can be replayed, and only
   // reproducible if the blocks are not also being raced across host threads.
+  const bool weak_on = env.weak_memory && env.weak_memory[0] == '1';
+  const uint64_t weak_seed = weak_on && env.weak_memory_seed ? std::strtoull(env.weak_memory_seed, nullptr, 10) : 0;
+  // Weak memory is only seen when warps interleave, which run-to-the-barrier order does not do.
+  if (weak_on && eff.scheduler == SchedulerKind::Deterministic) {
+    eff.scheduler = SchedulerKind::Random;
+    eff.scheduler_seed = weak_seed;
+  }
   const bool ordered = eff.scheduler != SchedulerKind::Deterministic;
 
   // A cooperative launch needs the grid-barrier workspace the driver would
@@ -17988,6 +18051,26 @@ LaunchStats launch_grid(const EntryFn& fn, const LaunchConfig& cfg,
   // scheduler (it is the order the person asked to explore), with clusters (their blocks already take
   // turns), nor in a cooperative launch (which does).
   const bool no_clusters = eff.cluster[0] <= 1 && eff.cluster[1] <= 1 && eff.cluster[2] <= 1;
+  // VGPU_WEAK_MEMORY: one interpreter on this thread holds the buffer, with the grid's blocks resident as in a lockstep
+  // launch (so a block may wait on another), and everything lands when the grid ends.
+  if (weak_on) {
+    LaunchStats stats;
+    Interpreter interp(fn, eff, pb, mem, profile, symbols, stats, progress);
+    WeakMemory weak(weak_seed, [&](uint64_t addr, uint32_t size, uint64_t value) { mem.store_scalar(addr, size, value); });
+    interp.set_weak_memory(&weak);
+    interp.set_grid_id(grid_id);
+    interp.set_device_launches(dl);
+    if (!eff.cooperative && no_clusters) {
+      const LockstepShape shape = lockstep_shape(blocks, eff.resident_blocks ? eff.resident_blocks : blocks, 1, /*ranges=*/false,
+                                                 /*small_grid_spreads=*/false);
+      std::atomic<uint64_t> ticket{0}, beat{0};
+      interp.run_lockstep(ticket, beat, blocks, shape.window, shape.window, shape.chunk, 0, nullptr);
+    } else {
+      interp.run_grid();
+    }
+    weak.flush_all();
+    return stats;
+  }
   if (!eff.cooperative && !ordered && no_clusters) {
     const LockstepMode mode = lockstep_mode(env.lockstep);
     std::set<const ptx::EntryFn*> seen;
