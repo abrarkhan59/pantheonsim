@@ -748,7 +748,7 @@ VTEST(every_builtin_profile_tags_its_numerics) {
     VCHECK(p.limits.max_grid_dim[1] == q.limits.max_grid_dim[1] && p.limits.max_grid_dim[2] == q.limits.max_grid_dim[2]);
   }
   // No other AMD profile claims anything per key.
-  for (const char* id : {"amd/mi250x", "amd/mi300x", "amd/mi325x", "amd/mi350x", "amd/mi455x", "amd/rx7900xtx", "amd/rx9070xt"})
+  for (const char* id : {"amd/mi250x", "amd/mi300x", "amd/mi325x", "amd/mi455x", "amd/rx7900xtx", "amd/rx9070xt"})
     VCHECK(vgpu::load_gpu(id).provenance.empty());
 }
 
