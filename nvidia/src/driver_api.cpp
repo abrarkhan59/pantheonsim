@@ -561,6 +561,21 @@ bool runtime_has_started() {
 }
 }  // namespace
 
+// VGPU_ASYNC_LAUNCH=late: the runtime may hold a kernel back until something needs it, which the outermost driver call
+// on a thread does (vgpu_async_late_start_v1 in runtime_api.cpp).
+struct LateStart {
+  static inline thread_local int depth = 0;
+  LateStart() {
+    static const bool on = [] {
+      const char* e = std::getenv("VGPU_ASYNC_LAUNCH");
+      return e && !std::strcmp(e, "late");
+    }();
+    if (depth++ || !on) return;
+    if (const auto start = reinterpret_cast<void (*)()>(dlsym(RTLD_DEFAULT, "vgpu_async_late_start_v1"))) start();
+  }
+  ~LateStart() { --depth; }
+};
+
 // Wraps an API body: locks, checks init, catches and maps errors.
 template <class F>
 CUresult api(const char* name, bool needs_init, bool kernel_context, F&& body) {
@@ -569,6 +584,7 @@ CUresult api(const char* name, bool needs_init, bool kernel_context, F&& body) {
     return CUDA_ERROR_DEINITIALIZED;
   }
   ShimState& s = state();
+  const LateStart late;   // before the lock, which a held kernel needs
   std::lock_guard<std::recursive_mutex> lock(s.mu);
   // The runtime has already brought the driver up, on a card (#685): a program that loads libcuda itself after the runtime started
   // (dlopen, which the runtime's own lookup for cuInit cannot see) calls it without a cuInit of its own.
