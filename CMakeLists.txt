@@ -1529,6 +1529,8 @@ vgpu_unit_test(test_cvt_spec)
 vgpu_unit_test(test_ptx_mem_runs)
 # The batches of a diverged warp's instructions (one path at a time, while it is the one select_path would pick), against one at a time.
 vgpu_unit_test(test_ptx_paths)
+# Loops with two entries: each lane's values, and a whole warp again after them.
+vgpu_unit_test(test_ptx_irreducible)
 # The PTX interpreter's pool of block states and the launch's one pass over the environment: a block starts from nothing after any other.
 vgpu_unit_test(test_ptx_block_reuse)
 # The host threads that run a grid's blocks, kept between launches: reuse,

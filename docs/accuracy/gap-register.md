@@ -31,8 +31,9 @@ the sense that something specific is still missing, and each entry says what.
 
 - Divergence: min-PC reconvergence (`src/exec/interpreter.cpp`) -- paths at the
   same pc merge and the lowest pc runs next, so bar.sync after a divergent
-  region works (`tests/unit/test_barriers.cpp`). Not full IPDOM: irreducible
-  control flow is not handled, and nothing pins that with a test.
+  region works (`tests/unit/test_barriers.cpp`). Irreducible control flow (a
+  loop with two entries) is pinned by `tests/unit/test_ptx_irreducible.cpp`.
+  Not full IPDOM reconvergence.
 - (cuCtxSetCurrent(NULL) pops the top of the context stack; the card does the same, measured and checked by
   `driver_context_gaps`, so this is not a bug.)
 - Reliability: ECC counts by location, retired pages, remapped rows and PCIe

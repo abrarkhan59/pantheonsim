@@ -1565,7 +1565,8 @@ struct EntryFn {
   std::vector<uint64_t> micro_consts;
   // The order paths of a diverged warp run in, when the body's own order is not one that works: lowest pc first only reconverges a warp if
   // every forward branch goes to a higher pc, and a compiler may put a block that the loop's latch jumps to before the loop (LLVM's NVPTX
-  // does). Then order[pc] is pc's place in a reverse post-order of the control-flow graph, without the back edges. Empty when the body is
+  // does). Then order[pc] is pc's place in a reverse post-order of the control-flow graph, without the back edges, or, when a loop has two
+  // entries, in the graph's weak topological order (see build_order). Empty when the body is
   // already in such an order, which is the usual case.
   std::vector<uint32_t> order;
   std::map<std::string, Type> reg_decls;      // declared virtual registers
