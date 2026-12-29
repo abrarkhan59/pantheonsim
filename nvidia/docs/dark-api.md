@@ -116,7 +116,7 @@ more from them to reach the check: cudart interface slot 2, and slot 3 of
 
 - **CuPy** (as shipped in its wheels) links the runtime statically and dies
   here, at `cudaGetDeviceCount`, before it compiles a kernel. See
-  [jit.md](jit.md). Numba and Triton are unaffected, because neither loads a
+  [jit.md](jit.md#cupy), which also shows how a source build avoids this. Numba and Triton are unaffected, because neither loads a
   CUDA runtime at all.
 - **Nsight Systems** loads its own CUPTI by absolute path and does call
   `cuGetExportTable` itself (seven tables, served from the stubs above), but
