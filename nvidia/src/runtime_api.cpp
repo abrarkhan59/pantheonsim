@@ -579,8 +579,14 @@ cudaError_t dead_context() {
   if (driver_binding_stale()) {
     State& s = st();
     if (s.initialized.load(std::memory_order_acquire) && !vgpu::profiling::silenced()) {
+      late_start();   // before the lock, which the held kernel's worker needs
       std::lock_guard<std::recursive_mutex> lock(s.mu);
-      if (const cudaError_t b = bind_driver_context(); b != cudaSuccess) {
+      // The driver calls the binding makes run with the lock held, so they must not wait for a held kernel; another
+      // thread can queue one at any moment.
+      ++t_api_depth;
+      const cudaError_t bound = bind_driver_context();
+      --t_api_depth;
+      if (const cudaError_t b = bound; b != cudaSuccess) {
         g_last_error = b;
         return b;
       }

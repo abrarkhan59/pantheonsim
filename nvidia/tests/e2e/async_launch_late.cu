@@ -4,6 +4,7 @@
 #include <cuda_runtime.h>
 
 #include <cstdio>
+#include <thread>
 
 static int failures = 0;
 static void check(bool ok, const char* what) {
@@ -14,6 +15,9 @@ static void check(bool ok, const char* what) {
 
 __global__ void put(unsigned* p, unsigned v) { *p = v; }
 __global__ void poke_null(int* p) { *p = 7; }
+
+// What a host that forgot to synchronize reads: a race on purpose, so ThreadSanitizer is told not to watch this read.
+__attribute__((no_sanitize_thread, noinline)) static unsigned peek(const volatile unsigned* p) { return *p; }
 
 int main() {
   unsigned *d = nullptr, *pinned = nullptr;
@@ -26,15 +30,15 @@ int main() {
   // A missing cudaDeviceSynchronize after a launch on the default stream.
   *pinned = 0;
   put<<<1, 1>>>(pinned, 1u);
-  check(*seen == 0, "default stream: the host reads the old value before it synchronises");
-  check(cudaDeviceSynchronize() == cudaSuccess && *seen == 1, "cudaDeviceSynchronize: the new value");
+  check(peek(seen) == 0, "default stream: the host reads the old value before it synchronises");
+  check(cudaDeviceSynchronize() == cudaSuccess && peek(seen) == 1, "cudaDeviceSynchronize: the new value");
 
   // A missing cudaStreamSynchronize after a launch and an asynchronous copy.
   *pinned = 0;
   put<<<1, 1, 0, s>>>(d, 2u);
   cudaMemcpyAsync(pinned, d, 4, cudaMemcpyDeviceToHost, s);
-  check(*seen == 0, "a copy behind a held kernel has not happened either");
-  check(cudaStreamSynchronize(s) == cudaSuccess && *seen == 2, "cudaStreamSynchronize: the copy is there");
+  check(peek(seen) == 0, "a copy behind a held kernel has not happened either");
+  check(cudaStreamSynchronize(s) == cudaSuccess && peek(seen) == 2, "cudaStreamSynchronize: the copy is there");
 
   // A blocking copy comes after the kernel without a synchronize, as on a card.
   put<<<1, 1>>>(d, 3u);
@@ -50,21 +54,31 @@ int main() {
   check(cudaEventQuery(e) == cudaErrorNotReady, "cudaEventQuery behind a held kernel is cudaErrorNotReady");
   while (cudaEventQuery(e) == cudaErrorNotReady) {
   }
-  check(*seen == 4, "polling the event ends with the kernel run");
+  check(peek(seen) == 4, "polling the event ends with the kernel run");
   put<<<1, 1>>>(pinned, 5u);
   while (cudaStreamQuery(0) == cudaErrorNotReady) {
   }
-  check(*seen == 5, "polling the default stream ends with the kernel run");
+  check(peek(seen) == 5, "polling the default stream ends with the kernel run");
 
   // A host that spins on the kernel's store with no call in the loop is not left hanging.
   put<<<1, 1>>>(pinned, 6u);
-  while (*seen != 6) {
+  while (peek(seen) != 6) {
   }
   check(true, "a held kernel starts by itself in the end");
 
   // A driver call follows the held kernel.
   put<<<1, 1>>>(pinned, 7u);
-  check(cuCtxSynchronize() == CUDA_SUCCESS && *seen == 7, "cuCtxSynchronize runs the held kernel");
+  check(cuCtxSynchronize() == CUDA_SUCCESS && peek(seen) == 7, "cuCtxSynchronize runs the held kernel");
+
+  // A new thread's first stream call binds its driver context with the API lock held. With a kernel held, that driver
+  // call must not wait for it: the kernel needs the same lock.
+  put<<<1, 1>>>(pinned, 8u);
+  std::thread([] {
+    cudaStream_t t;
+    check(cudaStreamCreate(&t) == cudaSuccess, "a new thread creates a stream while a kernel is held");
+    cudaStreamDestroy(t);
+  }).join();
+  check(cudaDeviceSynchronize() == cudaSuccess && peek(seen) == 8, "the held kernel runs all the same");
 
   // A kernel's fault surfaces at a later call, not at the launch.
   cudaFreeHost(pinned);
