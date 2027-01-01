@@ -7,7 +7,8 @@ version-matrix.yml (the nightly matrix of small checks), cuda-toolkits.yml and c
 version-matrix.yml and rocm-libraries.yml for ROCm. Also checked:
 
   - version-matrix.yml runs on a schedule and by hand, never on a push, and on a pull request only when the PR
-    changes the workflow's own files (a `pull_request:` with `paths:`);
+    changes the workflow's own files (a `pull_request:` with `paths:`) or the NVML sources, which are compiled against
+    each toolkit's own nvml.h (a pull request with nothing but those runs the CUDA rows only: the `scope` job);
   - every program the matrix builds exists, and the matrix names the same rows the lint expects.
 
 Reads the workflows as text (the standard library only). usage: check_version_matrix.py
@@ -57,6 +58,17 @@ if not re.search(r"^  workflow_dispatch:", on, re.M):
 pr = re.search(r"^  pull_request:\n((?:    .*\n)*)", on, re.M)
 if pr and "paths:" not in pr.group(1):
     bad("version-matrix.yml runs on every pull request; give pull_request a paths: list of its own files")
+# The NVML sources guard entry points by header version; only this workflow builds them against every toolkit's nvml.h.
+if not pr or "'nvidia/src/nvml_*'" not in pr.group(1):
+    bad("version-matrix.yml does not run for a pull request that changes nvidia/src/nvml_*")
+if not list((ROOT / "nvidia" / "src").glob("nvml_*")):
+    bad("nvidia/src/nvml_* matches no file: the NVML sources moved, update version-matrix.yml's paths and this lint")
+for job in ("rocm", "rocm-newer"):
+    body = re.search(rf"^  {job}:\n((?:    .*\n|\n)*)", matrix, re.M)
+    if not body or "needs: scope" not in body.group(1) or "needs.scope.outputs.rocm == 'true'" not in body.group(1):
+        bad(f"version-matrix.yml's {job} job does not wait for the scope job's answer")
+if "ci/changed_paths.sh pull" not in matrix or "'^nvidia/src/nvml_[^/]*$'" not in matrix:
+    bad("version-matrix.yml's scope job does not list the pull request's files against the NVML sources")
 
 # Versions the matrix installs.
 cuda_rows = re.findall(r"cuda: '([0-9.]+)'", matrix)
