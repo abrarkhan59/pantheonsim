@@ -114,7 +114,9 @@ Three scheduled workflows check what a user meets, not what the tests build:
   `cuda-toolkits.yml` (12.4, 12.8, 12.9, nightly), `rocm-libraries.yml` (ROCm's own libraries, weekly) and `ci.yml`;
   `tests/lint/check_version_matrix.py` fails when a version of the range is in none of them.
 
-They also run on a pull request that changes their own files, and by hand (`gh workflow run`). They use
+They also run on a pull request that changes their own files, and by hand (`gh workflow run`). The version matrix also runs on a
+pull request that changes the NVML sources (`nvidia/src/nvml_*`), which are compiled against each toolkit's own `nvml.h`; a pull
+request with nothing but those runs the CUDA rows only. They use
 `scripts/apt-retry.sh` for apt when the repository has it.
 
 ## Packaging (pip and conda)
