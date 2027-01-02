@@ -647,7 +647,7 @@ if(CUDA_ABI_INCLUDE)
   # soname and resolves entries by name, so the real nvidia-smi binary reports
   # VirtualGPU's devices when the shim directory is on LD_LIBRARY_PATH.
   # ---------------------------------------------------------------------------
-  add_library(vgpunvml SHARED nvidia/src/nvml_api.cpp)
+  add_library(vgpunvml SHARED nvidia/src/nvml_api.cpp nvidia/src/newer_cuda/nvml.cpp)
   target_link_libraries(vgpunvml PRIVATE vgpu)
   target_include_directories(vgpunvml PRIVATE ${CUDA_ABI_INCLUDE})
   set_target_properties(vgpunvml PROPERTIES OUTPUT_NAME nvidia-ml SOVERSION 1)
@@ -750,7 +750,7 @@ if(CUDA_ABI_INCLUDE)
   execute_process(COMMAND ${CMAKE_COMMAND} -E copy_if_different "${_dconv_inc}.tmp" "${_dconv_inc}")
   set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
                "${CMAKE_SOURCE_DIR}/scripts/gen_cupti_driver_conv.py")
-  add_library(vgpucupti SHARED nvidia/src/cupti_api.cpp)
+  add_library(vgpucupti SHARED nvidia/src/cupti_api.cpp nvidia/src/newer_cuda/cupti.cpp)
   # Against the runtime shim rather than the static core, deliberately. The
   # profiling switch and its event queue are process-global state: linking the
   # static library here would give this library its own copy, so CUPTI would
@@ -827,6 +827,10 @@ if(CUDA_ABI_INCLUDE)
     set(_extra_src "")
     if(EXISTS "${CMAKE_SOURCE_DIR}/nvidia/src/generated/${_lower}_stubs.cpp")
       set(_extra_src "nvidia/src/generated/${_lower}_stubs.cpp")
+    endif()
+    # Entry points new in CUDA 13.3 to 13.5 that refuse (nvidia/docs/newer-cuda.md).
+    if(EXISTS "${CMAKE_SOURCE_DIR}/nvidia/src/newer_cuda/${_lower}.cpp")
+      list(APPEND _extra_src "nvidia/src/newer_cuda/${_lower}.cpp")
     endif()
     add_library(vgpu${_lower} SHARED nvidia/src/${_src}.cpp ${_extra_src})
     if(_lower STREQUAL "nvrtc")
@@ -3373,6 +3377,13 @@ if(TARGET vgpucuda AND TARGET vgpucudart AND TARGET vgpunvjitlink AND TARGET vgp
   if(TARGET vgpucublaslt)
     target_link_libraries(test_newer_cuda_exports PRIVATE -Wl,--no-as-needed vgpucublaslt)
   endif()
+  foreach(_lib cusolver cusparse cupti nvml)
+    if(TARGET vgpu${_lib})
+      string(TOUPPER ${_lib} _upper)
+      target_link_libraries(test_newer_cuda_exports PRIVATE -Wl,--no-as-needed vgpu${_lib})
+      target_compile_definitions(test_newer_cuda_exports PRIVATE VGPU_TEST_${_upper})
+    endif()
+  endforeach()
   add_test(NAME test_newer_cuda_exports COMMAND test_newer_cuda_exports)
   set_tests_properties(test_newer_cuda_exports PROPERTIES
     ENVIRONMENT "VGPU_GPU=nvidia/rtx3060;VGPU_QUIET=1;ASAN_OPTIONS=detect_leaks=1:detect_odr_violation=0")
@@ -5088,7 +5099,7 @@ add_test(NAME lint_ci_reservation
 add_test(NAME lint_apt_mirror_fallback COMMAND ${CMAKE_SOURCE_DIR}/tests/lint/check_apt_mirror_fallback.sh)
 set_tests_properties(lint_apt_mirror_fallback PROPERTIES TIMEOUT 60)
 
-# The nightly version matrix (CUDA 12.4 to 13.2, ROCm 6.4 to 7.2) covers its whole range and is not per-PR, and docs/install.md,
+# The nightly version matrix (CUDA 12.4 to 13.5, ROCm 6.4 to 7.2) covers its whole range and is not per-PR, and docs/install.md,
 # which the clean-install workflow runs step by step, extracts and is complete.
 add_test(NAME lint_version_matrix COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/lint/check_version_matrix.py)
 add_test(NAME lint_install_steps COMMAND ${CMAKE_SOURCE_DIR}/tests/lint/check_install_steps.sh)
