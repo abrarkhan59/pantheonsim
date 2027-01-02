@@ -3388,8 +3388,10 @@ if(TARGET vgpucuda AND TARGET vgpucudart AND TARGET vgpunvjitlink AND TARGET vgp
     endif()
   endforeach()
   add_test(NAME test_newer_cuda_exports COMMAND test_newer_cuda_exports)
+  # Its own telemetry file: NVML reads a running program's snapshot before VGPU_GPU, and another test's AMD-only one reads as
+  # "driver not loaded".
   set_tests_properties(test_newer_cuda_exports PROPERTIES
-    ENVIRONMENT "VGPU_GPU=nvidia/rtx3060;VGPU_QUIET=1;ASAN_OPTIONS=detect_leaks=1:detect_odr_violation=0")
+    ENVIRONMENT "VGPU_GPU=nvidia/rtx3060;VGPU_QUIET=1;VGPU_TELEMETRY_PATH=${CMAKE_BINARY_DIR}/telemetry-newer-cuda;ASAN_OPTIONS=detect_leaks=1:detect_odr_violation=0")
 endif()
 # The structures the driver shim declares for itself are cuda.h's (compile-time checks only).
 if(TARGET vgpucuda AND CUDA_ABI_INCLUDE)
@@ -3737,6 +3739,14 @@ if(TARGET vgpucublas)
            COMMAND ${CMAKE_SOURCE_DIR}/nvidia/tests/e2e/run_lib_check.sh blas_tf32_rounding cublas cublasLt)
   set_tests_properties(e2e_blas_tf32_override PROPERTIES
     ENVIRONMENT "VGPU_BUILD_DIR=${CMAKE_BINARY_DIR};NVIDIA_TF32_OVERRIDE=0"
+    SKIP_REGULAR_EXPRESSION "^SKIP:"
+    TIMEOUT 300)
+
+  # ... and on a compute capability 12.0 card, which rounds a TF32 tie to even (numerics.cublas_tf32_ties, issue #860).
+  add_test(NAME e2e_blas_tf32_ties_even
+           COMMAND ${CMAKE_SOURCE_DIR}/nvidia/tests/e2e/run_lib_check.sh blas_tf32_rounding cublas cublasLt)
+  set_tests_properties(e2e_blas_tf32_ties_even PROPERTIES
+    ENVIRONMENT "VGPU_BUILD_DIR=${CMAKE_BINARY_DIR};VGPU_E2E_GPU=nvidia/rtx-pro-6000-server"
     SKIP_REGULAR_EXPRESSION "^SKIP:"
     TIMEOUT 300)
 
@@ -5843,7 +5853,8 @@ if(TARGET vgpucublas)
     DEPENDS vgpucublas
     ENVIRONMENT "VGPU_BUILD_DIR=${CMAKE_BINARY_DIR}"
     SKIP_REGULAR_EXPRESSION "^SKIP:"
-    TIMEOUT 3600)
+    # Every NVIDIA card in turn: on GitHub's hosted runner an hour ran out with a few cards left (PR 868's run).
+    TIMEOUT 5400)
   # The drift detection of the comparison with the card's reply (run_ollama.sh's card_check), against a fake
   # server: no Ollama or GPU needed, so it runs in every job.
   find_program(VGPU_PYTHON NAMES python3 python)
