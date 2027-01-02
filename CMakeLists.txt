@@ -2152,6 +2152,9 @@ vgpu_unit_test(test_amd_gcn_lds amd/tests/unit/test_gcn_lds.cpp)
 # A dispatch whose host threads the host refuses to start still finishes (it used to die in std::terminate).
 vgpu_unit_test(test_amd_gcn_thread_refused amd/tests/unit/test_gcn_thread_refused.cpp)
 target_compile_definitions(test_amd_gcn_thread_refused PRIVATE VGPU_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+# A pool worker about to sleep does not miss the task it is handed (the launch used to wait for ever).
+vgpu_unit_test(test_amd_gcn_pool_wakeup amd/tests/unit/test_gcn_pool_wakeup.cpp)
+set_tests_properties(test_amd_gcn_pool_wakeup PROPERTIES TIMEOUT 120)
 # A scratch access at a negative offset from a zero register is refused, not wrapped past 2^64 (amd/tests/unit/test_gcn_scratch_negative.cpp).
 vgpu_unit_test(test_amd_gcn_scratch_negative amd/tests/unit/test_gcn_scratch_negative.cpp)
 target_compile_definitions(test_amd_gcn_scratch_negative PRIVATE VGPU_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
